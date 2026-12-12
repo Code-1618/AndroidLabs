@@ -1,7 +1,10 @@
 package com.example.androidlabs;
 
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
 import android.graphics.Color;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
@@ -23,6 +26,8 @@ import java.util.ArrayList;
 public class MainActivity extends AppCompatActivity {
 
     private ArrayList<Todo> todos = new ArrayList<>();
+    private MyDatabaseHelper helper;
+    private SQLiteDatabase db;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -46,6 +51,28 @@ public class MainActivity extends AppCompatActivity {
         Switch urgent = findViewById(R.id.urgentSwitch);
         Button add = findViewById(R.id.addButton);
 
+        helper = new MyDatabaseHelper(this);
+        db = helper.getWritableDatabase();
+
+        Cursor c = helper.getTodos();
+
+        printCursor(c);
+
+        while (c.moveToNext()) {
+            long id = c.getLong(c.getColumnIndexOrThrow(
+                    MyDatabaseHelper.COL_ID));
+
+            String message = c.getString(c.getColumnIndexOrThrow(
+                    MyDatabaseHelper.COL_MESSAGE));
+
+            boolean isUrgent = c.getInt(c.getColumnIndexOrThrow(
+                    MyDatabaseHelper.COL_URGENT)) == 1;
+
+            todos.add(new Todo(id, message, isUrgent));
+        }
+
+        c.close();
+
         MyListAdapter adapter = new MyListAdapter();
         list.setAdapter(adapter);
 
@@ -53,9 +80,16 @@ public class MainActivity extends AppCompatActivity {
             String message = input.getText().toString();
 
             if (!message.isEmpty()) {
-                todos.add(new Todo(message, urgent.isChecked()));
-                input.setText("");
-                adapter.notifyDataSetChanged();
+                long id = helper.insertTodo(
+                        message, urgent.isChecked());
+
+                if (id != -1) {
+                    todos.add(new Todo(
+                            id, message, urgent.isChecked()));
+
+                    input.setText("");
+                    adapter.notifyDataSetChanged();
+                }
             }
         });
 
@@ -64,14 +98,49 @@ public class MainActivity extends AppCompatActivity {
                     .setTitle(R.string.delete_title)
                     .setMessage(getString(R.string.selected_row, position))
                     .setPositiveButton(R.string.yes, (dialog, which) -> {
-                        todos.remove(position);
-                        adapter.notifyDataSetChanged();
+                        if (helper.deleteTodo(id) > 0) {
+                            todos.remove(position);
+                            adapter.notifyDataSetChanged();
+                        }
                     })
                     .setNegativeButton(R.string.no, null)
                     .show();
 
             return true;
         });
+    }
+
+    private void printCursor(Cursor c) {
+        Log.d("Lab5", "Database version: " + db.getVersion());
+        Log.d("Lab5", "Number of columns: " + c.getColumnCount());
+
+        for (String name : c.getColumnNames()) {
+            Log.d("Lab5", "Column: " + name);
+        }
+
+        Log.d("Lab5", "Number of results: " + c.getCount());
+
+        c.moveToPosition(-1);
+
+        while (c.moveToNext()) {
+            String row = "";
+
+            for (int i = 0; i < c.getColumnCount(); i++) {
+                row += c.getString(i) + " ";
+            }
+
+            Log.d("Lab5", "Row: " + row);
+        }
+
+        c.moveToPosition(-1);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (helper != null) {
+            helper.close();
+        }
+        super.onDestroy();
     }
 
     private class MyListAdapter extends BaseAdapter {
@@ -88,7 +157,7 @@ public class MainActivity extends AppCompatActivity {
 
         @Override
         public long getItemId(int position) {
-            return position;
+            return todos.get(position).id;
         }
 
         @Override
