@@ -7,4 +7,5 @@
     <string name="selected_row">The selected row is: %1$d</string>
     <string name="yes">Yes</string>
     <string name="no">No</string>
+    <string name="cat_image">Cat image</string>
 </resources>
